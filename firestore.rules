@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Students possono leggere/scrivere solo i propri complaints
+    match /complaints/{complaintId} {
+      // Lettura: autenticati possono leggere
+      allow read: if request.auth != null;
+      
+      // Creazione: solo studenti possono creare, e solo per se stessi
+      allow create: if request.auth != null && 
+                       request.resource.data.studentRegNo == get(/databases/$(database)/documents/students/$(request.auth.uid)).data.regNo;
+      
+      // Aggiornamento: studenti possono aggiornare solo i propri, admin possono aggiornare tutti
+      allow update: if request.auth != null && 
+                       (resource.data.studentRegNo == get(/databases/$(database)/documents/students/$(request.auth.uid)).data.regNo ||
+                        get(/databases/$(database)/documents/admins/$(request.auth.uid)).exists);
+    }
+    
+    // Admin accesso completo
+    // Admins can read all, but only create their own during signup
+    match /admins/{adminId} {
+      allow read: if request.auth != null && 
+                     get(/databases/$(database)/documents/admins/$(request.auth.uid)).exists;
+      allow create: if request.auth != null && request.auth.uid == adminId;
+      allow update: if request.auth != null && 
+                       get(/databases/$(database)/documents/admins/$(request.auth.uid)).exists;
+    }
+    
+    // Students accesso ai propri dati
+    // Admin can create students, students can read their own data
+    match /students/{studentId} {
+      allow read: if request.auth != null && 
+                     (request.auth.uid == studentId || 
+                      get(/databases/$(database)/documents/admins/$(request.auth.uid)).exists);
+      allow create: if request.auth != null && 
+                       get(/databases/$(database)/documents/admins/$(request.auth.uid)).exists;
+      allow update: if request.auth != null && request.auth.uid == studentId;
+    }
+  }
+}
+
